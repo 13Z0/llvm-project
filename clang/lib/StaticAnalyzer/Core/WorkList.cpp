@@ -188,6 +188,16 @@ std::unique_ptr<WorkList> WorkList::makeUnexploredFirst() {
   return std::make_unique<UnexploredFirstStack>();
 }
 
+/// Returns the block whose visit count ranks \p N in the priority queues below,
+/// if any. Blocks that only end lifetimes are skipped, so that the path
+/// proceeds to the next block as if cfg-lifetime were off.
+static const CFGBlock *getRankedBlock(const ExplodedNode *N) {
+  auto BE = N->getLocation().getAs<BlockEntrance>();
+  if (!BE || BE->getBlock()->onlyEndsLifetimes())
+    return nullptr;
+  return BE->getBlock();
+}
+
 namespace {
 class UnexploredFirstPriorityQueue : public WorkList {
   using BlockID = unsigned;
@@ -223,9 +233,8 @@ public:
   void enqueue(const WorkListUnit &U) override {
     const ExplodedNode *N = U.getNode();
     unsigned NumVisited = 0;
-    if (auto BE = N->getLocation().getAs<BlockEntrance>()) {
-      LocIdentifier LocId =
-          std::make_pair(BE->getBlock()->getBlockID(), N->getStackFrame());
+    if (const CFGBlock *B = getRankedBlock(N)) {
+      LocIdentifier LocId = std::make_pair(B->getBlockID(), N->getStackFrame());
       NumVisited = NumReached[LocId]++;
     }
 
@@ -278,8 +287,8 @@ public:
   void enqueue(const WorkListUnit &U) override {
     const ExplodedNode *N = U.getNode();
     unsigned NumVisited = 0;
-    if (auto BE = N->getLocation().getAs<BlockEntrance>())
-      NumVisited = NumReached[BE->getBlock()]++;
+    if (const CFGBlock *B = getRankedBlock(N))
+      NumVisited = NumReached[B]++;
 
     queue.push(std::make_pair(U, std::make_pair(-NumVisited, ++Counter)));
   }
