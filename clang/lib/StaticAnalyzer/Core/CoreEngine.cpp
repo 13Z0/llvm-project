@@ -43,8 +43,8 @@ using namespace ento;
 #define DEBUG_TYPE "CoreEngine"
 
 STAT_COUNTER(NumSteps, "The # of steps executed.");
-STAT_COUNTER(NumSTUSteps, "The # of STU steps executed.");
-STAT_COUNTER(NumCTUSteps, "The # of CTU steps executed.");
+STAT_COUNTER(NumSTUSteps, "The # of STU steps counted towards the step limit.");
+STAT_COUNTER(NumCTUSteps, "The # of CTU steps counted towards the step limit.");
 ALWAYS_ENABLED_STATISTIC(NumReachedMaxSteps,
                          "The # of times we reached the max number of steps.");
 STAT_COUNTER(NumPathsExplored, "The # of paths explored by the analyzer.");
@@ -81,6 +81,47 @@ void CoreEngine::setBlockCounter(BlockCounter C) {
   WList->setBlockCounter(C);
   if (CTUWList)
     CTUWList->setBlockCounter(C);
+}
+
+/// Returns the index of the first element of \p B at or after \p Idx that is
+/// not a FullExprCleanup, or the size of \p B if there is none.
+/// FullExprCleanup elements need no processing.
+static unsigned skipFullExprCleanups(const CFGBlock &B, unsigned Idx) {
+  while (Idx < B.size() && B[Idx].getKind() == CFGElement::FullExprCleanup)
+    ++Idx;
+  return Idx;
+}
+
+/// Returns true if the work item \p WU only exists for ending lifetimes, that
+/// is, it processes a CFGLifetimeEnds element, or it leaves a block that only
+/// ends lifetimes. Such items don't count towards the step limit, so that
+/// cfg-lifetime does not change how much gets explored within the limit.
+static bool isLifetimeBookkeeping(const WorkListUnit &WU) {
+  // Epsilon points are dispatched by the location of their predecessor.
+  const ExplodedNode *N = WU.getNode();
+  if (N->getLocation().getAs<EpsilonPoint>())
+    N = N->getFirstPred();
+  ProgramPoint Loc = N->getLocation();
+
+  // Without lifetimes, the edge leaving a block that only ends lifetimes would
+  // be the edge from its predecessor. Hence only the edge into it is
+  // bookkeeping, and the step limit can't stop the analysis in between.
+  if (auto BE = Loc.getAs<BlockEdge>())
+    return BE->getDst()->onlyEndsLifetimes();
+
+  if (auto BE = Loc.getAs<BlockEntrance>()) {
+    std::optional<CFGElement> E = BE->getFirstElement();
+    return E && E->getKind() == CFGElement::LifetimeEnds;
+  }
+
+  if (Loc.getAs<CallEnter>() || Loc.getAs<CallExitBegin>())
+    return false;
+
+  const CFGBlock &B = *WU.getBlock();
+  unsigned Idx = skipFullExprCleanups(B, WU.getIndex());
+  if (Idx == B.size())
+    return B.onlyEndsLifetimes();
+  return B[Idx].getKind() == CFGElement::LifetimeEnds;
 }
 
 /// ExecuteWorkList - Run the worklist algorithm for a maximum number of steps.
@@ -138,12 +179,9 @@ bool CoreEngine::ExecuteWorkList(const StackFrame *SF, unsigned MaxSteps,
   auto ProcessWList = [this, UnlimitedSteps](unsigned MaxSteps) {
     unsigned Steps = MaxSteps;
     while (WList->hasWork()) {
-      if (!UnlimitedSteps) {
-        if (Steps == 0) {
-          NumReachedMaxSteps++;
-          break;
-        }
-        --Steps;
+      if (!UnlimitedSteps && Steps == 0) {
+        NumReachedMaxSteps++;
+        break;
       }
 
       NumSteps++;
@@ -155,6 +193,9 @@ bool CoreEngine::ExecuteWorkList(const StackFrame *SF, unsigned MaxSteps,
 
       // Retrieve the node.
       ExplodedNode *Node = WU.getNode();
+
+      if (!UnlimitedSteps && !isLifetimeBookkeeping(WU))
+        --Steps;
 
       dispatchWorkItem(Node, Node->getLocation(), WU);
     }
@@ -522,12 +563,7 @@ void CoreEngine::HandlePostStmt(const CFGBlock *B, unsigned StmtIdx,
   assert(B);
   assert(!B->empty());
 
-  // We no-op by skipping any FullExprCleanup
-  while (StmtIdx < B->size() &&
-         (*B)[StmtIdx].getKind() == CFGElement::FullExprCleanup) {
-    StmtIdx++;
-  }
-
+  StmtIdx = skipFullExprCleanups(*B, StmtIdx);
   if (StmtIdx == B->size())
     HandleBlockExit(B, Pred);
   else {

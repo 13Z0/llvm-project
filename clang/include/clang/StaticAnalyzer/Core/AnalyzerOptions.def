@@ -500,7 +500,8 @@ ANALYZER_OPTION_DEPENDS_ON_USER_MODE(
 ANALYZER_OPTION_DEPENDS_ON_USER_MODE(
     unsigned, MaxNodesPerTopLevelFunction, "max-nodes",
     "The maximum number of nodes the analyzer can generate while exploring a "
-    "top level function (for each exploded graph). 0 means no limit.",
+    "top level function (for each exploded graph). Nodes that only end the "
+    "lifetime of variables are not counted. 0 means no limit.",
     /* SHALLOW_VAL */ 75000, /* DEEP_VAL */ 225000)
 
 ANALYZER_OPTION(
