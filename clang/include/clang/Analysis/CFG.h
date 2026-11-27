@@ -943,13 +943,19 @@ private:
   /// storage if the memory usage of CFGBlock becomes an issue.
   NoReturnKind NoReturn : 2;
 
+  /// Whether the CFG builder created this block for appending CFGLifetimeEnds
+  /// elements, see onlyEndsLifetimes().
+  LLVM_PREFERRED_TYPE(bool)
+  unsigned CreatedForLifetimeEnds : 1;
+
   /// The parent CFG that owns this CFGBlock.
   CFG *Parent;
 
 public:
   explicit CFGBlock(unsigned blockid, BumpVectorContext &C, CFG *parent)
       : Elements(C), Terminator(nullptr), BlockID(blockid), Preds(C, 1),
-        Succs(C, 1), NoReturn(NoReturnKind::None), Parent(parent) {}
+        Succs(C, 1), NoReturn(NoReturnKind::None),
+        CreatedForLifetimeEnds(false), Parent(parent) {}
 
   // Statement iterators
   using iterator = ElementList::iterator;
@@ -1131,6 +1137,8 @@ public:
   void setTerminator(CFGTerminator Term) { Terminator = Term; }
   void setLabel(Stmt *Statement) { Label = Statement; }
   void setLoopTarget(const Stmt *loopTarget) { LoopTarget = loopTarget; }
+  /// Mark the block as created for appending CFGLifetimeEnds elements.
+  void setCreatedForLifetimeEnds() { CreatedForLifetimeEnds = true; }
   /// Mark the block as ending in a noreturn element.
   void setHasNoReturnElement(bool AnalyzerOnly = false) {
     assert(NoReturn == NoReturnKind::None &&
@@ -1141,6 +1149,11 @@ public:
   /// Returns true if the block would eventually end with a sink (a noreturn
   /// node).
   bool isInevitablySinking() const;
+
+  /// Returns true if the block was created only to end the lifetime of
+  /// variables: it has nothing but CFGLifetimeEnds elements, no label and no
+  /// terminator. Such a block is not needed without lifetimes in the CFG.
+  bool onlyEndsLifetimes() const;
 
   CFGTerminator getTerminator() const { return Terminator; }
 

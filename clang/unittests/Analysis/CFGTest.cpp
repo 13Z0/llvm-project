@@ -263,6 +263,92 @@ TEST(CFG, IsLinear) {
   expectLinear(true, "void foo() { foo(); }"); // Recursion is not our problem.
 }
 
+TEST(CFG, OnlyEndsLifetimes) {
+  // Expects \p Expected blocks that only end lifetimes, and that the CFG has
+  // just as many more blocks than without lifetimes.
+  auto expectOnlyEndsLifetimes = [](unsigned Expected, const char *Code) {
+    CFG::BuildOptions Options;
+    Options.AddImplicitDtors = true;
+    BuildResult Without = BuildCFG(Code, Options, ast_matchers::hasName("f"));
+    Options.AddLifetime = true;
+    BuildResult With = BuildCFG(Code, Options, ast_matchers::hasName("f"));
+    ASSERT_EQ(BuildResult::BuiltCFG, Without.getStatus());
+    ASSERT_EQ(BuildResult::BuiltCFG, With.getStatus());
+
+    unsigned Count = llvm::count_if(*With.getCFG(), [](const CFGBlock *B) {
+      return B->onlyEndsLifetimes();
+    });
+    EXPECT_EQ(Expected, Count) << Code;
+    EXPECT_EQ(Without.getCFG()->size(), With.getCFG()->size() - Count) << Code;
+  };
+
+  // The branches join in a block that only ends the lifetime of 'x'.
+  expectOnlyEndsLifetimes(1, R"(
+    void f(bool coin) {
+      int x = 0;
+      if (coin)
+        f(true);
+      else
+        f(false);
+    }
+  )");
+
+  // The lifetime of 'x' ends after the loop in a block of its own.
+  expectOnlyEndsLifetimes(1, R"(
+    void f(bool coin) {
+      int x = 0;
+      while (coin)
+        f(coin);
+    }
+  )");
+
+  // The lifetime of 'x' ends in the block of the 'continue' terminator.
+  expectOnlyEndsLifetimes(0, R"(
+    void f(bool coin) {
+      while (coin) {
+        int x = 0;
+        if (coin)
+          continue;
+        f(x);
+      }
+    }
+  )");
+
+  // The lifetime of 'x' ends in the block of the 'out' label.
+  expectOnlyEndsLifetimes(0, R"(
+    void f(bool coin) {
+      int x = 0;
+      if (coin)
+        goto out;
+      f(coin);
+    out:;
+    }
+  )");
+
+  // The block of the loop back edge also ends the lifetime of 'x'.
+  // Only the block after the loop is created for the lifetime of 'x'.
+  expectOnlyEndsLifetimes(1, R"(
+    void f(bool coin) {
+      for (; bool x = coin;)
+        f(x);
+    }
+  )");
+
+  // The block also calls the destructor of 'x'.
+  expectOnlyEndsLifetimes(0, R"(
+    struct S {
+      ~S();
+    };
+    void f(bool coin) {
+      S x;
+      if (coin)
+        f(true);
+      else
+        f(false);
+    }
+  )");
+}
+
 TEST(CFG, ElementRefIterator) {
   const char *Code = R"(void f() {
                           int i;

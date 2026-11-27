@@ -2010,7 +2010,11 @@ void CFGBuilder::addAutomaticObjDestruction(
         Block = createNoReturnBlock();
     }
 
-    autoCreateBlock();
+    if (!Block) {
+      Block = createBlock();
+      if (BuildOpts.AddLifetime)
+        Block->setCreatedForLifetimeEnds();
+    }
 
     // LifetimeEnds is emitted for every variable leaving the scope in
     // reverse order of declaration, covering automatic objects with
@@ -6472,6 +6476,13 @@ bool CFGBlock::isInevitablySinking() const {
 
   // Nothing reached the exit. It can only mean one thing: there's no return.
   return true;
+}
+
+bool CFGBlock::onlyEndsLifetimes() const {
+  return CreatedForLifetimeEnds && !getLabel() && !getTerminator().isValid() &&
+         llvm::all_of(*this, [](const CFGElement &E) {
+           return E.getKind() == CFGElement::LifetimeEnds;
+         });
 }
 
 const Expr *CFGBlock::getLastCondition() const {

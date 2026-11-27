@@ -427,6 +427,14 @@ void ExprEngine::processCallExit(ExplodedNode *CEBNode) {
   }
 }
 
+/// Returns the size of \p Cfg for the inlining heuristics. Blocks that only end
+/// lifetimes are not counted, so that `cfg-lifetime` does not affect which
+/// functions are considered small, large or huge.
+static unsigned getSizeForInlining(const CFG &Cfg) {
+  return llvm::count_if(
+      Cfg, [](const CFGBlock *B) { return !B->onlyEndsLifetimes(); });
+}
+
 bool ExprEngine::isSmall(AnalysisDeclContext *ADC) const {
   // When there are no branches in the function, it means that there's no
   // exponential complexity introduced by inlining such function.
@@ -434,17 +442,17 @@ bool ExprEngine::isSmall(AnalysisDeclContext *ADC) const {
   // with our inlining mechanism, such as the problem of
   // inlined defensive checks. Hence isLinear().
   const CFG *Cfg = ADC->getCFG();
-  return Cfg->isLinear() || Cfg->size() <= AMgr.options.AlwaysInlineSize;
+  return Cfg->isLinear() ||
+         getSizeForInlining(*Cfg) <= AMgr.options.AlwaysInlineSize;
 }
 
 bool ExprEngine::isLarge(AnalysisDeclContext *ADC) const {
-  const CFG *Cfg = ADC->getCFG();
-  return Cfg->size() >= AMgr.options.MinCFGSizeTreatFunctionsAsLarge;
+  return getSizeForInlining(*ADC->getCFG()) >=
+         AMgr.options.MinCFGSizeTreatFunctionsAsLarge;
 }
 
 bool ExprEngine::isHuge(AnalysisDeclContext *ADC) const {
-  const CFG *Cfg = ADC->getCFG();
-  return Cfg->getNumBlockIDs() > AMgr.options.MaxInlinableSize;
+  return getSizeForInlining(*ADC->getCFG()) > AMgr.options.MaxInlinableSize;
 }
 
 void ExprEngine::examineStackFrames(

@@ -462,7 +462,8 @@ ANALYZER_OPTION(unsigned, CTUImportCppThreshold, "ctu-import-cpp-threshold",
 ANALYZER_OPTION(
     unsigned, AlwaysInlineSize, "ipa-always-inline-size",
     "The size of the functions (in basic blocks), which should be considered "
-    "to be small enough to always inline.",
+    "to be small enough to always inline. Blocks that only end the lifetime "
+    "of variables are not counted.",
     3)
 
 ANALYZER_OPTION(
@@ -475,7 +476,8 @@ ANALYZER_OPTION(
     unsigned, MinCFGSizeTreatFunctionsAsLarge,
     "min-cfg-size-treat-functions-as-large",
     "The number of basic blocks a function needs to have to be considered "
-    "large for the 'max-times-inline-large' config option.",
+    "large for the 'max-times-inline-large' config option. Blocks that only "
+    "end the lifetime of variables are not counted.",
     14)
 
 ANALYZER_OPTION(unsigned, MaxSymbolComplexity, "max-symbol-complexity",
@@ -491,7 +493,8 @@ ANALYZER_OPTION(unsigned, MaxTimesInlineLarge, "max-times-inline-large",
 
 ANALYZER_OPTION_DEPENDS_ON_USER_MODE(
     unsigned, MaxInlinableSize, "max-inlinable-size",
-    "The bound on the number of basic blocks in an inlined function.",
+    "The bound on the number of basic blocks in an inlined function. Blocks "
+    "that only end the lifetime of variables are not counted.",
     /* SHALLOW_VAL */ 4, /* DEEP_VAL */ 100)
 
 ANALYZER_OPTION_DEPENDS_ON_USER_MODE(
