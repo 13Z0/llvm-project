@@ -991,13 +991,23 @@ void ExprEngine::processCFGElement(const CFGElement E, ExplodedNode *Pred,
 
 static bool shouldRemoveDeadBindings(AnalysisManager &AMgr, const Stmt *S,
                                      const ExplodedNode *Pred,
-                                     const StackFrame *SF) {
+                                     const StackFrame *SF,
+                                     ConstCFGElementRef Elem) {
   // Are we never purging state values?
   if (AMgr.options.AnalysisPurgeOpt == PurgeNone)
     return false;
 
-  // Is this the beginning of a basic block?
+  // Is this the beginning of a basic block? Preceding CFGLifetimeEnds elements
+  // don't count, so that cfg-lifetime does not change where dead bindings are
+  // removed.
   if (Pred->getLocation().getAs<BlockEntrance>())
+    return true;
+  const CFGBlock *B = Elem.getParent();
+  size_t Idx = Elem.getIndexInBlock();
+  if (Idx > 0 && llvm::all_of(llvm::make_range(B->begin(), B->begin() + Idx),
+                              [](const CFGElement &E) {
+                                return E.getKind() == CFGElement::LifetimeEnds;
+                              }))
     return true;
 
   // Is this on a non-expression?
@@ -1279,7 +1289,8 @@ void ExprEngine::ProcessStmt(const Stmt *currStmt, ExplodedNode *Pred) {
 
   // Remove dead bindings and symbols.
   ExplodedNodeSet CleanedStates;
-  if (shouldRemoveDeadBindings(AMgr, currStmt, Pred, Pred->getStackFrame())) {
+  if (shouldRemoveDeadBindings(AMgr, currStmt, Pred, Pred->getStackFrame(),
+                               getCFGElementRef())) {
     removeDead(Pred, CleanedStates, currStmt, Pred->getStackFrame());
   } else
     CleanedStates.insert(Pred);
