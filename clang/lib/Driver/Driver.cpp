@@ -1042,7 +1042,8 @@ static TripleSet inferOffloadToolchains(Compilation &C,
         return {};
       }
     }
-    if (Kind == Action::OFK_OpenMP && (ID.isUnknown() || ID.isUnused())) {
+    if ((Kind == Action::OFK_OpenMP || Kind == Action::OFK_OpenACC) &&
+        (ID.isUnknown() || ID.isUnused())) {
       C.getDriver().Diag(clang::diag::err_drv_failed_to_deduce_target_from_arch)
           << Arch;
       return {};
@@ -1078,6 +1079,12 @@ static TripleSet inferOffloadToolchains(Compilation &C,
     auto It = Triples.lower_bound(Triple);
     if (It == Triples.end() || *It != Triple)
       Triples.insert(It, Triple);
+  }
+
+  // OpenACC currently supports a single offloading architecture.
+  if (Kind == Action::OFK_OpenACC && Archs.size() > 1) {
+    C.getDriver().Diag(clang::diag::err_drv_openacc_multiple_offload_archs);
+    return {};
   }
 
   // Infer the default target triple if no specific architectures are given.
@@ -1123,12 +1130,18 @@ void Driver::CreateOffloadingDeviceToolChains(Compilation &C,
         (C.getInputArgs().hasArg(options::OPT_offload_arch_EQ) &&
          !(IsCuda || IsHIP))));
 
-  llvm::SmallSet<Action::OffloadKind, 4> Kinds;
+  bool IsOpenACCOffloading =
+      IsFlangMode() && C.getInputArgs().hasArg(options::OPT_fopenacc) &&
+      (C.getInputArgs().hasArg(options::OPT_offload_targets_EQ) ||
+       C.getInputArgs().hasArg(options::OPT_offload_arch_EQ));
+
+  llvm::SmallSet<Action::OffloadKind, 5> Kinds;
   const std::pair<bool, Action::OffloadKind> ActiveKinds[] = {
       {IsCuda, Action::OFK_Cuda},
       {IsHIP, Action::OFK_HIP},
       {IsOpenMPOffloading, Action::OFK_OpenMP},
-      {IsSYCL, Action::OFK_SYCL}};
+      {IsSYCL, Action::OFK_SYCL},
+      {IsOpenACCOffloading, Action::OFK_OpenACC}};
   for (const auto &[Active, Kind] : ActiveKinds)
     if (Active)
       Kinds.insert(Kind);

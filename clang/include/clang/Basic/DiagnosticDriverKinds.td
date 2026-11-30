@@ -132,6 +132,8 @@ def err_drv_cuda_host_arch : Error<
   "unsupported architecture '%0' for host compilation">;
 def err_drv_mix_cuda_hip : Error<
   "mixed CUDA and HIP compilation is not supported">;
+def err_drv_openacc_multiple_offload_archs : Error<
+  "OpenACC offloading supports a single '--offload-arch' value">;
 def err_drv_mix_offload : Error<
   "mixed %0 and %1 offloading compilation is not supported">;
 def err_drv_bad_target_id : Error<

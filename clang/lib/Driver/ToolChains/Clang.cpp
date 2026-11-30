@@ -105,8 +105,9 @@ forAllAssociatedToolChains(Compilation &C, const JobAction &JA,
 
   // Apply Work on all the offloading tool chains associated with the current
   // action.
-  for (Action::OffloadKind Kind : {Action::OFK_Cuda, Action::OFK_OpenMP,
-                                   Action::OFK_HIP, Action::OFK_SYCL}) {
+  for (Action::OffloadKind Kind :
+       {Action::OFK_Cuda, Action::OFK_OpenMP, Action::OFK_HIP, Action::OFK_SYCL,
+        Action::OFK_OpenACC}) {
     if (JA.isHostOffloading(Kind)) {
       auto TCs = C.getOffloadToolChains(Kind);
       for (auto II = TCs.first, IE = TCs.second; II != IE; ++II)
@@ -9952,8 +9953,9 @@ void LinkerWrapper::ConstructJob(Compilation &C, const JobAction &JA,
   };
 
   ArgStringList CmdArgs;
-  for (Action::OffloadKind Kind : {Action::OFK_Cuda, Action::OFK_OpenMP,
-                                   Action::OFK_HIP, Action::OFK_SYCL}) {
+  for (Action::OffloadKind Kind :
+       {Action::OFK_Cuda, Action::OFK_OpenMP, Action::OFK_HIP, Action::OFK_SYCL,
+        Action::OFK_OpenACC}) {
     auto TCRange = C.getOffloadToolChains(Kind);
     for (auto &I : llvm::make_range(TCRange)) {
       const ToolChain *TC = I.second;
