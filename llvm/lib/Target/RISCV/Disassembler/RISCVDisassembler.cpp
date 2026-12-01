@@ -129,17 +129,6 @@ static DecodeStatus DecodeSingleRegister(MCInst &Inst,
   return MCDisassembler::Success;
 }
 
-// Must be in the anonymous namespace so it forms an overload set with the
-// 4-argument DecodeSPRegClassByHwMode emitted inside `namespace {` by TableGen.
-namespace {
-DecodeStatus DecodeSPRegClassByHwMode(MCInst &Inst,
-                                      const MCDisassembler *Decoder) {
-  bool IsY = Decoder->getSubtargetInfo().hasFeature(RISCV::FeatureStdExtY);
-  Inst.addOperand(MCOperand::createReg(IsY ? RISCV::X2_Y : RISCV::X2));
-  return MCDisassembler::Success;
-}
-} // namespace
-
 constexpr auto DecodeGPRRegisterClass =
     DecodeSimpleRegisterClass<RISCV::X0, 32, /*RVELimit=*/16>;
 constexpr auto DecodeYGPRRegisterClass =
