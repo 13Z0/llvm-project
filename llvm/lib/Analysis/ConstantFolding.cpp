@@ -1706,7 +1706,12 @@ Constant *llvm::ConstantFoldCastOperand(unsigned Opcode, Constant *C,
         APInt BaseOffset(BitWidth, 0);
         auto *Base = cast<Constant>(GEP->stripAndAccumulateConstantOffsets(
             DL, BaseOffset, /*AllowNonInbounds=*/true));
-        if (Base->isNullValue()) {
+        // FIXME: This assumes that null is the zero address.
+        // stripAndAccumulateConstantOffsets looks through addrspacecast, but a
+        // cast of null to another address space is not necessarily null, so the
+        // base must be in the address space of the GEP.
+        if (Base->isNullValue() && Base->getType()->getPointerAddressSpace() ==
+                                       GEP->getPointerAddressSpace()) {
           FoldedValue = ConstantInt::get(CE->getContext(), BaseOffset);
         } else {
           // ptrtoint/ptrtoaddr (gep i8, Ptr, (sub 0, V))

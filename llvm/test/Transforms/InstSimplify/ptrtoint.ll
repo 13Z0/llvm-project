@@ -162,10 +162,9 @@ define ptr addrspace(1) @inttoptr_of_ptrtoint_wide(ptr addrspace(1) %ptr) {
 
 ; A cast of null to another address space is not necessarily null, so this is
 ; not known to be 4.
-; FIXME: This must not fold.
 define i64 @ptrtoint_gep_addrspacecast_null() {
 ; CHECK-LABEL: define i64 @ptrtoint_gep_addrspacecast_null() {
-; CHECK-NEXT:    ret i64 4
+; CHECK-NEXT:    ret i64 ptrtoint (ptr addrspace(2) getelementptr (i8, ptr addrspace(2) addrspacecast (ptr null to ptr addrspace(2)), i64 4) to i64)
 ;
   %i = ptrtoint ptr addrspace(2) getelementptr (i8, ptr addrspace(2) addrspacecast (ptr null to ptr addrspace(2)), i64 4) to i64
   ret i64 %i
