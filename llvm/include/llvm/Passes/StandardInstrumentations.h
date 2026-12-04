@@ -19,7 +19,6 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/StringSet.h"
-#include "llvm/CodeGen/MachineBasicBlock.h"
 #include "llvm/IR/BasicBlock.h"
 #include "llvm/IR/DebugInfoMetadata.h"
 #include "llvm/IR/DroppedVariableStatsIR.h"
@@ -38,6 +37,7 @@
 
 namespace llvm {
 
+class MachineBasicBlock;
 class Module;
 class Function;
 class PassInstrumentationCallbacks;
@@ -399,10 +399,7 @@ public:
     B.print(SS, nullptr, true, true);
   }
 
-  BlockDataT(const MachineBasicBlock &B) : Label(B.getName().str()), Data(B) {
-    raw_string_ostream SS(Body);
-    B.print(SS);
-  }
+  LLVM_ABI BlockDataT(const MachineBasicBlock &B);
 
   bool operator==(const BlockDataT &That) const { return Body == That.Body; }
   bool operator!=(const BlockDataT &That) const { return Body != That.Body; }

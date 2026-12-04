@@ -9,6 +9,7 @@
 #ifndef LLVM_CODEGEN_FUNCLETLAYOUT_H
 #define LLVM_CODEGEN_FUNCLETLAYOUT_H
 
+#include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 
 namespace llvm {

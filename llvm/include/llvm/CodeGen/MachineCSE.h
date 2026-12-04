@@ -9,6 +9,7 @@
 #ifndef LLVM_CODEGEN_MACHINECSE_H
 #define LLVM_CODEGEN_MACHINECSE_H
 
+#include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 
 namespace llvm {

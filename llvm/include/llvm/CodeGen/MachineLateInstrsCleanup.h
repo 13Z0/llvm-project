@@ -8,6 +8,7 @@
 #ifndef LLVM_CODEGEN_MACHINELATEINSTRSCLEANUP_H
 #define LLVM_CODEGEN_MACHINELATEINSTRSCLEANUP_H
 
+#include "llvm/CodeGen/MachineFunction.h"
 #include "llvm/CodeGen/MachinePassManager.h"
 
 namespace llvm {

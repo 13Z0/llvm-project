@@ -51,6 +51,13 @@
 
 using namespace llvm;
 
+template <typename T>
+BlockDataT<T>::BlockDataT(const MachineBasicBlock &B)
+    : Label(B.getName().str()), Data(B) {
+  raw_string_ostream SS(Body);
+  B.print(SS);
+}
+
 static cl::list<unsigned> PrintBeforePassNumber(
     "print-before-pass-number", cl::CommaSeparated, cl::Hidden,
     cl::desc("Print IR before the passes with specified numbers as "
