@@ -835,3 +835,186 @@ body: |
     $vgpr0 = COPY %1
     $vgpr1 = COPY %2
 ...
+
+---
+name: test_fsincos_s32_all_flags
+body: |
+  bb.0:
+    liveins: $vgpr0
+
+    ; SI-LABEL: name: test_fsincos_s32_all_flags
+    ; SI: liveins: $vgpr0
+    ; SI-NEXT: {{  $}}
+    ; SI-NEXT: [[COPY:%[0-9]+]]:_(f32) = COPY $vgpr0
+    ; SI-NEXT: [[C:%[0-9]+]]:_(f32) = G_FCONSTANT float f0x3E22F983
+    ; SI-NEXT: [[FMUL:%[0-9]+]]:_(f32) = nnan ninf nsz arcp contract afn reassoc G_FMUL [[COPY]], [[C]]
+    ; SI-NEXT: [[INT:%[0-9]+]]:_(f32) = nnan ninf nsz arcp contract afn reassoc G_INTRINSIC intrinsic(@llvm.amdgcn.fract), [[FMUL]](f32)
+    ; SI-NEXT: [[INT1:%[0-9]+]]:_(f32) = nnan ninf nsz arcp contract afn reassoc G_INTRINSIC intrinsic(@llvm.amdgcn.sin), [[INT]](f32)
+    ; SI-NEXT: [[INT2:%[0-9]+]]:_(f32) = nnan ninf nsz arcp contract afn reassoc G_INTRINSIC intrinsic(@llvm.amdgcn.fract), [[FMUL]](f32)
+    ; SI-NEXT: [[INT3:%[0-9]+]]:_(f32) = nnan ninf nsz arcp contract afn reassoc G_INTRINSIC intrinsic(@llvm.amdgcn.cos), [[INT2]](f32)
+    ; SI-NEXT: $vgpr0 = COPY [[INT1]](f32)
+    ; SI-NEXT: $vgpr1 = COPY [[INT3]](f32)
+    ;
+    ; VI-LABEL: name: test_fsincos_s32_all_flags
+    ; VI: liveins: $vgpr0
+    ; VI-NEXT: {{  $}}
+    ; VI-NEXT: [[COPY:%[0-9]+]]:_(f32) = COPY $vgpr0
+    ; VI-NEXT: [[C:%[0-9]+]]:_(f32) = G_FCONSTANT float f0x3E22F983
+    ; VI-NEXT: [[FMUL:%[0-9]+]]:_(f32) = nnan ninf nsz arcp contract afn reassoc G_FMUL [[COPY]], [[C]]
+    ; VI-NEXT: [[INT:%[0-9]+]]:_(f32) = nnan ninf nsz arcp contract afn reassoc G_INTRINSIC intrinsic(@llvm.amdgcn.fract), [[FMUL]](f32)
+    ; VI-NEXT: [[INT1:%[0-9]+]]:_(f32) = nnan ninf nsz arcp contract afn reassoc G_INTRINSIC intrinsic(@llvm.amdgcn.sin), [[INT]](f32)
+    ; VI-NEXT: [[INT2:%[0-9]+]]:_(f32) = nnan ninf nsz arcp contract afn reassoc G_INTRINSIC intrinsic(@llvm.amdgcn.fract), [[FMUL]](f32)
+    ; VI-NEXT: [[INT3:%[0-9]+]]:_(f32) = nnan ninf nsz arcp contract afn reassoc G_INTRINSIC intrinsic(@llvm.amdgcn.cos), [[INT2]](f32)
+    ; VI-NEXT: $vgpr0 = COPY [[INT1]](f32)
+    ; VI-NEXT: $vgpr1 = COPY [[INT3]](f32)
+    ;
+    ; GFX9-LABEL: name: test_fsincos_s32_all_flags
+    ; GFX9: liveins: $vgpr0
+    ; GFX9-NEXT: {{  $}}
+    ; GFX9-NEXT: [[COPY:%[0-9]+]]:_(f32) = COPY $vgpr0
+    ; GFX9-NEXT: [[C:%[0-9]+]]:_(f32) = G_FCONSTANT float f0x3E22F983
+    ; GFX9-NEXT: [[FMUL:%[0-9]+]]:_(f32) = nnan ninf nsz arcp contract afn reassoc G_FMUL [[COPY]], [[C]]
+    ; GFX9-NEXT: [[INT:%[0-9]+]]:_(f32) = nnan ninf nsz arcp contract afn reassoc G_INTRINSIC intrinsic(@llvm.amdgcn.sin), [[FMUL]](f32)
+    ; GFX9-NEXT: [[INT1:%[0-9]+]]:_(f32) = nnan ninf nsz arcp contract afn reassoc G_INTRINSIC intrinsic(@llvm.amdgcn.cos), [[FMUL]](f32)
+    ; GFX9-NEXT: $vgpr0 = COPY [[INT]](f32)
+    ; GFX9-NEXT: $vgpr1 = COPY [[INT1]](f32)
+    %0:_(f32) = COPY $vgpr0
+    %1:_(f32), %2:_(f32) = nnan ninf nsz arcp contract afn reassoc G_FSINCOS %0
+    $vgpr0 = COPY %1
+    $vgpr1 = COPY %2
+...
+
+---
+name: test_fsincos_s16_flags
+body: |
+  bb.0:
+    liveins: $vgpr0
+
+    ; SI-LABEL: name: test_fsincos_s16_flags
+    ; SI: liveins: $vgpr0
+    ; SI-NEXT: {{  $}}
+    ; SI-NEXT: [[COPY:%[0-9]+]]:_(i32) = COPY $vgpr0
+    ; SI-NEXT: [[TRUNC:%[0-9]+]]:_(f16) = G_TRUNC [[COPY]](i32)
+    ; SI-NEXT: [[FPEXT:%[0-9]+]]:_(f32) = nnan ninf afn G_FPEXT [[TRUNC]](f16)
+    ; SI-NEXT: [[C:%[0-9]+]]:_(f32) = G_FCONSTANT float f0x3E22F983
+    ; SI-NEXT: [[FMUL:%[0-9]+]]:_(f32) = nnan ninf afn G_FMUL [[FPEXT]], [[C]]
+    ; SI-NEXT: [[INT:%[0-9]+]]:_(f32) = nnan ninf afn G_INTRINSIC intrinsic(@llvm.amdgcn.fract), [[FMUL]](f32)
+    ; SI-NEXT: [[INT1:%[0-9]+]]:_(f32) = nnan ninf afn G_INTRINSIC intrinsic(@llvm.amdgcn.sin), [[INT]](f32)
+    ; SI-NEXT: [[FPTRUNC:%[0-9]+]]:_(f16) = nnan ninf afn G_FPTRUNC [[INT1]](f32)
+    ; SI-NEXT: [[FPEXT1:%[0-9]+]]:_(f32) = nnan ninf afn G_FPEXT [[TRUNC]](f16)
+    ; SI-NEXT: [[FMUL1:%[0-9]+]]:_(f32) = nnan ninf afn G_FMUL [[FPEXT1]], [[C]]
+    ; SI-NEXT: [[INT2:%[0-9]+]]:_(f32) = nnan ninf afn G_INTRINSIC intrinsic(@llvm.amdgcn.fract), [[FMUL1]](f32)
+    ; SI-NEXT: [[INT3:%[0-9]+]]:_(f32) = nnan ninf afn G_INTRINSIC intrinsic(@llvm.amdgcn.cos), [[INT2]](f32)
+    ; SI-NEXT: [[FPTRUNC1:%[0-9]+]]:_(f16) = nnan ninf afn G_FPTRUNC [[INT3]](f32)
+    ; SI-NEXT: [[ANYEXT:%[0-9]+]]:_(i32) = G_ANYEXT [[FPTRUNC]](f16)
+    ; SI-NEXT: [[ANYEXT1:%[0-9]+]]:_(i32) = G_ANYEXT [[FPTRUNC1]](f16)
+    ; SI-NEXT: $vgpr0 = COPY [[ANYEXT]](i32)
+    ; SI-NEXT: $vgpr1 = COPY [[ANYEXT1]](i32)
+    ;
+    ; VI-LABEL: name: test_fsincos_s16_flags
+    ; VI: liveins: $vgpr0
+    ; VI-NEXT: {{  $}}
+    ; VI-NEXT: [[COPY:%[0-9]+]]:_(i32) = COPY $vgpr0
+    ; VI-NEXT: [[TRUNC:%[0-9]+]]:_(f16) = G_TRUNC [[COPY]](i32)
+    ; VI-NEXT: [[C:%[0-9]+]]:_(f16) = G_FCONSTANT half 1.591800e-01
+    ; VI-NEXT: [[FMUL:%[0-9]+]]:_(f16) = nnan ninf afn G_FMUL [[TRUNC]], [[C]]
+    ; VI-NEXT: [[INT:%[0-9]+]]:_(f16) = nnan ninf afn G_INTRINSIC intrinsic(@llvm.amdgcn.fract), [[FMUL]](f16)
+    ; VI-NEXT: [[INT1:%[0-9]+]]:_(f16) = nnan ninf afn G_INTRINSIC intrinsic(@llvm.amdgcn.sin), [[INT]](f16)
+    ; VI-NEXT: [[INT2:%[0-9]+]]:_(f16) = nnan ninf afn G_INTRINSIC intrinsic(@llvm.amdgcn.fract), [[FMUL]](f16)
+    ; VI-NEXT: [[INT3:%[0-9]+]]:_(f16) = nnan ninf afn G_INTRINSIC intrinsic(@llvm.amdgcn.cos), [[INT2]](f16)
+    ; VI-NEXT: [[ANYEXT:%[0-9]+]]:_(i32) = G_ANYEXT [[INT1]](f16)
+    ; VI-NEXT: [[ANYEXT1:%[0-9]+]]:_(i32) = G_ANYEXT [[INT3]](f16)
+    ; VI-NEXT: $vgpr0 = COPY [[ANYEXT]](i32)
+    ; VI-NEXT: $vgpr1 = COPY [[ANYEXT1]](i32)
+    ;
+    ; GFX9-LABEL: name: test_fsincos_s16_flags
+    ; GFX9: liveins: $vgpr0
+    ; GFX9-NEXT: {{  $}}
+    ; GFX9-NEXT: [[COPY:%[0-9]+]]:_(i32) = COPY $vgpr0
+    ; GFX9-NEXT: [[TRUNC:%[0-9]+]]:_(f16) = G_TRUNC [[COPY]](i32)
+    ; GFX9-NEXT: [[C:%[0-9]+]]:_(f16) = G_FCONSTANT half 1.591800e-01
+    ; GFX9-NEXT: [[FMUL:%[0-9]+]]:_(f16) = nnan ninf afn G_FMUL [[TRUNC]], [[C]]
+    ; GFX9-NEXT: [[INT:%[0-9]+]]:_(f16) = nnan ninf afn G_INTRINSIC intrinsic(@llvm.amdgcn.sin), [[FMUL]](f16)
+    ; GFX9-NEXT: [[INT1:%[0-9]+]]:_(f16) = nnan ninf afn G_INTRINSIC intrinsic(@llvm.amdgcn.cos), [[FMUL]](f16)
+    ; GFX9-NEXT: [[ANYEXT:%[0-9]+]]:_(i32) = G_ANYEXT [[INT]](f16)
+    ; GFX9-NEXT: [[ANYEXT1:%[0-9]+]]:_(i32) = G_ANYEXT [[INT1]](f16)
+    ; GFX9-NEXT: $vgpr0 = COPY [[ANYEXT]](i32)
+    ; GFX9-NEXT: $vgpr1 = COPY [[ANYEXT1]](i32)
+    %0:_(i32) = COPY $vgpr0
+    %1:_(f16) = G_TRUNC %0
+    %2:_(f16), %3:_(f16) = nnan ninf afn G_FSINCOS %1
+    %4:_(i32) = G_ANYEXT %2
+    %5:_(i32) = G_ANYEXT %3
+    $vgpr0 = COPY %4
+    $vgpr1 = COPY %5
+...
+
+---
+name: test_fsincos_v2s32_flags
+body: |
+  bb.0:
+    liveins: $vgpr0_vgpr1
+
+    ; SI-LABEL: name: test_fsincos_v2s32_flags
+    ; SI: liveins: $vgpr0_vgpr1
+    ; SI-NEXT: {{  $}}
+    ; SI-NEXT: [[COPY:%[0-9]+]]:_(<2 x f32>) = COPY $vgpr0_vgpr1
+    ; SI-NEXT: [[UV:%[0-9]+]]:_(f32), [[UV1:%[0-9]+]]:_(f32) = G_UNMERGE_VALUES [[COPY]](<2 x f32>)
+    ; SI-NEXT: [[C:%[0-9]+]]:_(f32) = G_FCONSTANT float f0x3E22F983
+    ; SI-NEXT: [[FMUL:%[0-9]+]]:_(f32) = nnan ninf afn G_FMUL [[UV]], [[C]]
+    ; SI-NEXT: [[INT:%[0-9]+]]:_(f32) = nnan ninf afn G_INTRINSIC intrinsic(@llvm.amdgcn.fract), [[FMUL]](f32)
+    ; SI-NEXT: [[INT1:%[0-9]+]]:_(f32) = nnan ninf afn G_INTRINSIC intrinsic(@llvm.amdgcn.sin), [[INT]](f32)
+    ; SI-NEXT: [[INT2:%[0-9]+]]:_(f32) = nnan ninf afn G_INTRINSIC intrinsic(@llvm.amdgcn.fract), [[FMUL]](f32)
+    ; SI-NEXT: [[INT3:%[0-9]+]]:_(f32) = nnan ninf afn G_INTRINSIC intrinsic(@llvm.amdgcn.cos), [[INT2]](f32)
+    ; SI-NEXT: [[FMUL1:%[0-9]+]]:_(f32) = nnan ninf afn G_FMUL [[UV1]], [[C]]
+    ; SI-NEXT: [[INT4:%[0-9]+]]:_(f32) = nnan ninf afn G_INTRINSIC intrinsic(@llvm.amdgcn.fract), [[FMUL1]](f32)
+    ; SI-NEXT: [[INT5:%[0-9]+]]:_(f32) = nnan ninf afn G_INTRINSIC intrinsic(@llvm.amdgcn.sin), [[INT4]](f32)
+    ; SI-NEXT: [[INT6:%[0-9]+]]:_(f32) = nnan ninf afn G_INTRINSIC intrinsic(@llvm.amdgcn.fract), [[FMUL1]](f32)
+    ; SI-NEXT: [[INT7:%[0-9]+]]:_(f32) = nnan ninf afn G_INTRINSIC intrinsic(@llvm.amdgcn.cos), [[INT6]](f32)
+    ; SI-NEXT: [[BUILD_VECTOR:%[0-9]+]]:_(<2 x f32>) = G_BUILD_VECTOR [[INT1]](f32), [[INT5]](f32)
+    ; SI-NEXT: [[BUILD_VECTOR1:%[0-9]+]]:_(<2 x f32>) = G_BUILD_VECTOR [[INT3]](f32), [[INT7]](f32)
+    ; SI-NEXT: $vgpr0_vgpr1 = COPY [[BUILD_VECTOR]](<2 x f32>)
+    ; SI-NEXT: $vgpr2_vgpr3 = COPY [[BUILD_VECTOR1]](<2 x f32>)
+    ;
+    ; VI-LABEL: name: test_fsincos_v2s32_flags
+    ; VI: liveins: $vgpr0_vgpr1
+    ; VI-NEXT: {{  $}}
+    ; VI-NEXT: [[COPY:%[0-9]+]]:_(<2 x f32>) = COPY $vgpr0_vgpr1
+    ; VI-NEXT: [[UV:%[0-9]+]]:_(f32), [[UV1:%[0-9]+]]:_(f32) = G_UNMERGE_VALUES [[COPY]](<2 x f32>)
+    ; VI-NEXT: [[C:%[0-9]+]]:_(f32) = G_FCONSTANT float f0x3E22F983
+    ; VI-NEXT: [[FMUL:%[0-9]+]]:_(f32) = nnan ninf afn G_FMUL [[UV]], [[C]]
+    ; VI-NEXT: [[INT:%[0-9]+]]:_(f32) = nnan ninf afn G_INTRINSIC intrinsic(@llvm.amdgcn.fract), [[FMUL]](f32)
+    ; VI-NEXT: [[INT1:%[0-9]+]]:_(f32) = nnan ninf afn G_INTRINSIC intrinsic(@llvm.amdgcn.sin), [[INT]](f32)
+    ; VI-NEXT: [[INT2:%[0-9]+]]:_(f32) = nnan ninf afn G_INTRINSIC intrinsic(@llvm.amdgcn.fract), [[FMUL]](f32)
+    ; VI-NEXT: [[INT3:%[0-9]+]]:_(f32) = nnan ninf afn G_INTRINSIC intrinsic(@llvm.amdgcn.cos), [[INT2]](f32)
+    ; VI-NEXT: [[FMUL1:%[0-9]+]]:_(f32) = nnan ninf afn G_FMUL [[UV1]], [[C]]
+    ; VI-NEXT: [[INT4:%[0-9]+]]:_(f32) = nnan ninf afn G_INTRINSIC intrinsic(@llvm.amdgcn.fract), [[FMUL1]](f32)
+    ; VI-NEXT: [[INT5:%[0-9]+]]:_(f32) = nnan ninf afn G_INTRINSIC intrinsic(@llvm.amdgcn.sin), [[INT4]](f32)
+    ; VI-NEXT: [[INT6:%[0-9]+]]:_(f32) = nnan ninf afn G_INTRINSIC intrinsic(@llvm.amdgcn.fract), [[FMUL1]](f32)
+    ; VI-NEXT: [[INT7:%[0-9]+]]:_(f32) = nnan ninf afn G_INTRINSIC intrinsic(@llvm.amdgcn.cos), [[INT6]](f32)
+    ; VI-NEXT: [[BUILD_VECTOR:%[0-9]+]]:_(<2 x f32>) = G_BUILD_VECTOR [[INT1]](f32), [[INT5]](f32)
+    ; VI-NEXT: [[BUILD_VECTOR1:%[0-9]+]]:_(<2 x f32>) = G_BUILD_VECTOR [[INT3]](f32), [[INT7]](f32)
+    ; VI-NEXT: $vgpr0_vgpr1 = COPY [[BUILD_VECTOR]](<2 x f32>)
+    ; VI-NEXT: $vgpr2_vgpr3 = COPY [[BUILD_VECTOR1]](<2 x f32>)
+    ;
+    ; GFX9-LABEL: name: test_fsincos_v2s32_flags
+    ; GFX9: liveins: $vgpr0_vgpr1
+    ; GFX9-NEXT: {{  $}}
+    ; GFX9-NEXT: [[COPY:%[0-9]+]]:_(<2 x f32>) = COPY $vgpr0_vgpr1
+    ; GFX9-NEXT: [[UV:%[0-9]+]]:_(f32), [[UV1:%[0-9]+]]:_(f32) = G_UNMERGE_VALUES [[COPY]](<2 x f32>)
+    ; GFX9-NEXT: [[C:%[0-9]+]]:_(f32) = G_FCONSTANT float f0x3E22F983
+    ; GFX9-NEXT: [[FMUL:%[0-9]+]]:_(f32) = nnan ninf afn G_FMUL [[UV]], [[C]]
+    ; GFX9-NEXT: [[INT:%[0-9]+]]:_(f32) = nnan ninf afn G_INTRINSIC intrinsic(@llvm.amdgcn.sin), [[FMUL]](f32)
+    ; GFX9-NEXT: [[INT1:%[0-9]+]]:_(f32) = nnan ninf afn G_INTRINSIC intrinsic(@llvm.amdgcn.cos), [[FMUL]](f32)
+    ; GFX9-NEXT: [[FMUL1:%[0-9]+]]:_(f32) = nnan ninf afn G_FMUL [[UV1]], [[C]]
+    ; GFX9-NEXT: [[INT2:%[0-9]+]]:_(f32) = nnan ninf afn G_INTRINSIC intrinsic(@llvm.amdgcn.sin), [[FMUL1]](f32)
+    ; GFX9-NEXT: [[INT3:%[0-9]+]]:_(f32) = nnan ninf afn G_INTRINSIC intrinsic(@llvm.amdgcn.cos), [[FMUL1]](f32)
+    ; GFX9-NEXT: [[BUILD_VECTOR:%[0-9]+]]:_(<2 x f32>) = G_BUILD_VECTOR [[INT]](f32), [[INT2]](f32)
+    ; GFX9-NEXT: [[BUILD_VECTOR1:%[0-9]+]]:_(<2 x f32>) = G_BUILD_VECTOR [[INT1]](f32), [[INT3]](f32)
+    ; GFX9-NEXT: $vgpr0_vgpr1 = COPY [[BUILD_VECTOR]](<2 x f32>)
+    ; GFX9-NEXT: $vgpr2_vgpr3 = COPY [[BUILD_VECTOR1]](<2 x f32>)
+    %0:_(<2 x f32>) = COPY $vgpr0_vgpr1
+    %1:_(<2 x f32>), %2:_(<2 x f32>) = nnan ninf afn G_FSINCOS %0
+    $vgpr0_vgpr1 = COPY %1
+    $vgpr2_vgpr3 = COPY %2
+...
