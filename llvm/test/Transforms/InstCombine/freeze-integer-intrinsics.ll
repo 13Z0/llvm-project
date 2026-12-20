@@ -493,8 +493,7 @@ define i32 @freeze_ucmp(i32 %a0) {
 define i64 @vscale_freeze() vscale_range(1,16) {
 ; CHECK-LABEL: @vscale_freeze(
 ; CHECK-NEXT:    [[X:%.*]] = call i64 @llvm.vscale.i64()
-; CHECK-NEXT:    [[Y:%.*]] = freeze i64 [[X]]
-; CHECK-NEXT:    ret i64 [[Y]]
+; CHECK-NEXT:    ret i64 [[X]]
 ;
   %x = call i64 @llvm.vscale()
   %y = freeze i64 %x
