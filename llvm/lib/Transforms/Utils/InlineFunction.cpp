@@ -913,11 +913,11 @@ propagateMemProfMetadata(Function *Callee, CallBase &CB,
                          bool ContainsMemProfMetadata,
                          const ValueMap<const Value *, WeakTrackingVH> &VMap,
                          OptimizationRemarkEmitter *ORE) {
-  MDNode *CallsiteMD = CB.getMetadata(LLVMContext::MD_callsite);
-  // Only need to update if the inlined callsite had callsite metadata, or if
-  // there was any memprof metadata inlined.
-  if (!CallsiteMD && !ContainsMemProfMetadata)
+  // Only need to update if there was any memprof metadata inlined.
+  if (!ContainsMemProfMetadata)
     return;
+
+  MDNode *CallsiteMD = CB.getMetadata(LLVMContext::MD_callsite);
 
   // Propagate metadata onto the cloned calls in the inlined callee.
   for (const auto &Entry : VMap) {
