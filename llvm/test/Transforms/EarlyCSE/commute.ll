@@ -650,11 +650,11 @@ define i32 @select_invert_pred_samesign(i8 %x, i8 %y, i32 %t, i32 %f) {
   ret i32 %m2
 }
 
-; Negative test - %m1 is poison if %x and %y have different signs, %m2 is not.
+; %m1 is poison if %x and %y have different signs, %m2 is not.
 
 define i32 @select_invert_pred_samesign_mismatch(i8 %x, i8 %y, i32 %t, i32 %f) {
 ; CHECK-LABEL: @select_invert_pred_samesign_mismatch(
-; CHECK-NEXT:    [[COND:%.*]] = icmp samesign ult i8 [[X:%.*]], [[Y:%.*]]
+; CHECK-NEXT:    [[COND:%.*]] = icmp ult i8 [[X:%.*]], [[Y:%.*]]
 ; CHECK-NEXT:    [[INVCOND:%.*]] = icmp uge i8 [[X]], [[Y]]
 ; CHECK-NEXT:    [[M1:%.*]] = select i1 [[COND]], i32 [[T:%.*]], i32 [[F:%.*]]
 ; CHECK-NEXT:    call void @use(i32 [[M1]])
@@ -684,11 +684,11 @@ define i32 @select_invert_pred_fmf(float %x, float %y, i32 %t, i32 %f) {
   ret i32 %m2
 }
 
-; Negative test - %m1 is poison if %x or %y is NaN, %m2 is not.
+; %m1 is poison if %x or %y is NaN, %m2 is not.
 
 define i32 @select_invert_pred_fmf_mismatch(float %x, float %y, i32 %t, i32 %f) {
 ; CHECK-LABEL: @select_invert_pred_fmf_mismatch(
-; CHECK-NEXT:    [[COND:%.*]] = fcmp nnan olt float [[X:%.*]], [[Y:%.*]]
+; CHECK-NEXT:    [[COND:%.*]] = fcmp olt float [[X:%.*]], [[Y:%.*]]
 ; CHECK-NEXT:    [[INVCOND:%.*]] = fcmp uge float [[X]], [[Y]]
 ; CHECK-NEXT:    [[M1:%.*]] = select i1 [[COND]], i32 [[T:%.*]], i32 [[F:%.*]]
 ; CHECK-NEXT:    call void @use(i32 [[M1]])
