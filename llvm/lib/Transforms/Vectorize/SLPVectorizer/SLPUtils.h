@@ -22,10 +22,11 @@
 #include "llvm/ADT/STLFunctionalExtras.h"
 #include "llvm/ADT/SmallBitVector.h"
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/ADT/Twine.h"
 #include "llvm/Analysis/MemoryLocation.h"
 #include "llvm/Analysis/TargetTransformInfo.h"
-#include "llvm/IR/BasicBlock.h"
 #include "llvm/IR/Intrinsics.h"
+#include "llvm/IR/VFABIDemangler.h"
 
 #include <cstdint>
 #include <limits>
@@ -36,10 +37,13 @@
 namespace llvm {
 class AssumptionCache;
 class BasicBlock;
+class BatchAAResults;
+class CallInst;
 class Constant;
 class DataLayout;
 class DebugLoc;
 class DominatorTree;
+class Function;
 class InsertElementInst;
 class Instruction;
 class IRBuilderBase;
@@ -137,6 +141,51 @@ bool isSplat(ArrayRef<Value *> VL);
 /// otherwise Intrinsic::fma), or Intrinsic::not_intrinsic if they are not
 /// equivalent.
 Intrinsic::ID isEquivalentIntrinsicID(Intrinsic::ID LHS, Intrinsic::ID RHS);
+
+/// Returns true if \p CI accesses only the memory of its arguments and has the
+/// vector variants or, for \p ReVec, calls the vector function.
+bool isVectorizableArgMemCall(const CallInst *CI, const TargetLibraryInfo &TLI,
+                              bool ReVec);
+
+/// Returns the unmasked vector variant of \p CI for \p VF elements, none for
+/// the nobuiltin or vararg call. For the known lane calls \p VL, the variant,
+/// taking the trailing arguments as linear scalars of the first lane, is
+/// preferred if \p AllowLinear is set and these arguments advance by the linear
+/// steps across the lanes. Otherwise, the variant with all the arguments
+/// vectorized is returned, which may be wider than \p VF for the non-power-of-2
+/// \p VF of the calls without memory accesses. The calls of the vector function
+/// use the vector function of the same scalar function, which processes all the
+/// elements.
+std::optional<VFInfo> getCallVectorVariant(const CallInst *CI, unsigned VF,
+                                           ArrayRef<Value *> VL,
+                                           ScalarEvolution &SE,
+                                           const TargetLibraryInfo &TLI,
+                                           bool AllowLinear = true);
+
+/// Returns the number of the leading calls of \p VL, which form the widest
+/// power-of-2 part with a vector variant, if the remaining calls are covered
+/// by such parts of at least 2 calls too. Returns 0 otherwise.
+unsigned getCallVariantPartVF(ArrayRef<Value *> VL, ScalarEvolution &SE,
+                              const TargetLibraryInfo &TLI);
+
+/// Returns the number of the leading arguments of the calls \p VL with the main
+/// call \p CI, vectorized for the vector variant. The remaining linear
+/// arguments are passed as the scalars of the first lane.
+unsigned getNumVectorCallArgs(const CallInst *CI, ArrayRef<Value *> VL,
+                              ScalarEvolution &SE,
+                              const TargetLibraryInfo &TLI);
+
+/// Returns true if the pointer arguments of the calls \p VL with the main call
+/// \p CI may overlap in some of the writing calls. The vector function may
+/// write the results in the order, different from the scalar function.
+bool mayOverlapCallPointers(const CallInst *CI, ArrayRef<Value *> VL,
+                            BatchAAResults &BatchAA,
+                            const TargetLibraryInfo &TLI);
+
+/// Returns the mask, widening \p VF lanes to \p PaddedVF lanes. The padded
+/// lanes repeat the first lane, since the vector function may require
+/// well-defined arguments.
+SmallVector<int> createPaddingMask(unsigned VF, unsigned PaddedVF);
 
 /// \returns True if \p I is commutative, handles CmpInst and BinaryOperator.
 /// For BinaryOperator, it also checks if \p ValWithUses is used in specific
@@ -260,6 +309,7 @@ void transformScalarShuffleIndiciesToVector(unsigned VecTyNumElements,
 /// 1. All of value in a group are shufflevector.
 /// 2. The mask of all shufflevector is isExtractSubvectorMask.
 /// 3. The mask of all shufflevector uses all of the elements of the source.
+/// 4. All sources have the same type and only the first operand is read.
 /// e.g., it is 1 group (%0)
 /// %1 = shufflevector <16 x i8> %0, <16 x i8> poison,
 ///    <8 x i32> <i32 0, i32 1, i32 2, i32 3, i32 4, i32 5, i32 6, i32 7>
@@ -302,17 +352,16 @@ std::optional<TargetTransformInfo::ShuffleKind>
 isFixedVectorShuffle(ArrayRef<Value *> VL, SmallVectorImpl<int> &Mask,
                      AssumptionCache *AC, SLPAnalysisCache &Cache);
 
-/// Creates subvector insert. Generates shuffle using \p Generator or
-/// using default shuffle.
+/// Creates subvector insert. Generates shuffles using \p Generator, with the
+/// null second operand for the single source shuffles, or using default
+/// shuffle.
 Value *createInsertVector(
     IRBuilderBase &Builder, Value *Vec, Value *V, unsigned Index,
     function_ref<Value *(Value *, Value *, ArrayRef<int>)> Generator = {});
 
-/// Generates subvector extract, using \p Generator if provided or default
-/// shuffle otherwise.
-Value *createExtractVector(
-    IRBuilderBase &Builder, Value *Vec, unsigned SubVecVF, unsigned Index,
-    function_ref<Value *(Value *, ArrayRef<int>)> Generator = {});
+/// Generates subvector extract.
+Value *createExtractVector(IRBuilderBase &Builder, Value *Vec,
+                           unsigned SubVecVF, unsigned Index);
 
 /// \returns true if \p InsertPt dominates all the uses of \p I from the block
 /// of \p InsertPt. Returns false if \p I precedes \p InsertPt and has too many
@@ -355,9 +404,10 @@ SmallBitVector isUndefVector(const Value *V,
                              const SmallBitVector &UseMask = {});
 
 /// \returns True if in-tree use also needs extract. This refers to
-/// possible scalar operand in vectorized instruction.
+/// possible scalar operand in vectorized instruction, including the arguments
+/// of the vector function call after the first \p NumVecArgs vectorized ones.
 bool doesInTreeUserNeedToExtract(Value *Scalar, Instruction *UserInst,
-                                 TargetLibraryInfo *TLI,
+                                 unsigned NumVecArgs, TargetLibraryInfo *TLI,
                                  const TargetTransformInfo *TTI);
 
 /// \returns the AA location that is being access by the instruction.
@@ -571,22 +621,11 @@ std::optional<unsigned> getAggregateSize(Instruction *InsertInst);
 /// \returns the innermost loop starting from \p L for which at least one value
 /// in \p VL is not loop-invariant.
 const Loop *findInnermostNonInvariantLoop(const Loop *L, ArrayRef<Value *> VL);
-const Loop *findInnermostNonInvariantLoop(
-    const Loop *L, function_ref<bool(const Loop *)> HasLoopVariantOp);
 
-/// Checks whether any instruction in \p Ops is defined inside \p L.
-bool hasLoopVariantOp(const Loop *L, ArrayRef<Value *> Ops);
-
-/// Returns the outermost loop preheader above \p CurBB where no operand is
-/// loop-variant.
+/// \returns the outermost preheader above \p CurBB, to which the users of
+/// \p Ops can be hoisted, or nullptr. Null operands are ignored.
 BasicBlock *getHoistPreheader(const LoopInfo &LI, BasicBlock *CurBB,
                               ArrayRef<Value *> Ops);
-
-/// Returns (\p InsertBB, \p IP) moved to the outermost hoistable loop
-/// preheader terminator when all \p Ops are loop-invariant.
-std::pair<BasicBlock *, BasicBlock::iterator>
-getHoistedInsertPoint(const LoopInfo &LI, BasicBlock *InsertBB,
-                      BasicBlock::iterator IP, ArrayRef<Value *> Ops);
 
 /// Emits at the loop preheader terminator when all \p Ops are loop-invariant.
 Value *emitAtHoistedInsertPoint(IRBuilderBase &B, const LoopInfo &LI,
@@ -618,6 +657,11 @@ SmallVector<SiblingLoopRegions> collectSiblingLoopRegions(const LoopInfo &LI,
 bool areTwoInsertFromSameBuildVector(
     InsertElementInst *VU, InsertElementInst *V,
     function_ref<Value *(InsertElementInst *)> GetBaseOperand);
+
+/// Emits a freeze of \p V right after its definition, or at the entry block of
+/// \p F for non-instructions, preserving \p Builder's insert point.
+Value *createFreezeAfterDef(IRBuilderBase &Builder, Value *V, Function &F,
+                            const Twine &Name = "");
 
 } // namespace llvm::slpvectorizer
 

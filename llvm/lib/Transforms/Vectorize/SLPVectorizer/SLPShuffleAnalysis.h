@@ -42,13 +42,15 @@ protected:
 
   BaseShuffleAnalysis(Type *ScalarTy) : ScalarTy(ScalarTy) {}
 
+  /// The action before the final shuffle. The non-empty third argument is the
+  /// mask of the input vector, not applied yet.
   using GatherAction = function_ref<void(
       Value *&, SmallVectorImpl<int> &, ArrayRef<int>,
       function_ref<Value *(Value *, Value *, ArrayRef<int>)>)>;
 
   /// A narrowing permutation can share a mask with the following blend.
   bool canFoldResize(Value *Vec, ArrayRef<int> Mask) const {
-    return Vec && !ScalarTy->isVectorTy() && !Mask.empty() &&
+    return !Mask.empty() && !ScalarTy->isVectorTy() &&
            getNumElements(Vec->getType()) > Mask.size();
   }
 
@@ -149,11 +151,17 @@ protected:
   /// \param SinglePermute true if the shuffle operation is originally a
   /// single-value-permutation. In this case the look-through-shuffles procedure
   /// may look for resizing shuffles as the best candidates.
+  /// \param CanUse false for the values, which must not get new uses.
   /// \return true if the shuffle results in the non-resizing identity shuffle
   /// (and thus can be ignored), false - otherwise.
   static bool peekThroughShuffles(Value *&V, SmallVectorImpl<int> &Mask,
-                                  bool SinglePermute) {
+                                  bool SinglePermute,
+                                  function_ref<bool(const Value *)> CanUse) {
     Value *Op = V;
+    // Walk through the values, which must not get new uses, but return the
+    // last usable one.
+    Value *UsableOp = V;
+    SmallVector<int> UsableMask(Mask.begin(), Mask.end());
     ShuffleVectorInst *IdentityOp = nullptr;
     SmallVector<int> IdentityMask;
     while (auto *SV = dyn_cast<ShuffleVectorInst>(Op)) {
@@ -164,7 +172,7 @@ protected:
       // Remember the identity or broadcast mask, if it is not a resizing
       // shuffle. If no better candidates are found, this Op and Mask will be
       // used in the final shuffle.
-      if (isIdentityMask(Mask, SVTy, /*IsStrict=*/false)) {
+      if (SV == UsableOp && isIdentityMask(Mask, SVTy, /*IsStrict=*/false)) {
         if (!IdentityOp || !SinglePermute ||
             (isIdentityMask(Mask, SVTy, /*IsStrict=*/true) &&
              !ShuffleVectorInst::isZeroEltSplatMask(IdentityMask,
@@ -193,7 +201,7 @@ protected:
       // %0 = shuffle %v, poison, zeroinitalizer
       // %res = shuffle %0, poison, <0, 1, 2, 3>
       // \endcode
-      if (SV->isZeroEltSplat()) {
+      if (SV == UsableOp && SV->isZeroEltSplat()) {
         IdentityOp = SV;
         IdentityMask.assign(Mask);
       }
@@ -234,6 +242,14 @@ protected:
         Op = SV->getOperand(0);
       else
         Op = SV->getOperand(1);
+      if (CanUse(Op)) {
+        UsableOp = Op;
+        UsableMask.assign(Mask);
+      }
+    }
+    if (Op != UsableOp) {
+      Op = UsableOp;
+      Mask.swap(UsableMask);
     }
     if (auto *OpTy = dyn_cast<FixedVectorType>(Op->getType());
         !OpTy || !isIdentityMask(Mask, OpTy, SinglePermute) ||
@@ -274,6 +290,7 @@ protected:
                          ShuffleBuilderTy &Builder, Type *ScalarTy,
                          [[maybe_unused]] bool ReVec, Args... Arguments) {
     assert(V1 && "Expected at least one vector value.");
+    auto CanUse = [&](const Value *V) { return Builder.canUse(V); };
     unsigned ScalarTyNumElements = getNumElements(ScalarTy);
     SmallVector<int> NewMask(Mask);
     if (ScalarTyNumElements != 1) {
@@ -281,43 +298,39 @@ protected:
       transformScalarShuffleIndiciesToVector(ScalarTyNumElements, NewMask);
       Mask = NewMask;
     }
-    int V1VF = Mask.size();
-    if (auto *FTy = dyn_cast<FixedVectorType>(V1->getType()))
-      V1VF = FTy->getNumElements();
-    int VF = V1VF;
-    int V2VF = V1VF;
-    SmallBitVector V2UseMask;
-    if (V2) {
-      if (auto *FTy = dyn_cast<FixedVectorType>(V2->getType()))
-        V2VF = FTy->getNumElements();
-      VF = std::max(V1VF, V2VF);
-      V2UseMask = buildUseMask(VF, Mask, UseMask::SecondArg);
-      V2UseMask.resize(V2VF);
+    int V1VF = getNumElements(V1->getType());
+    int V2VF = V2 ? getNumElements(V2->getType()) : V1VF;
+    int VF = std::max(V1VF, V2VF);
+    if (V1VF != V2VF) {
+      // Indices into the padding of the narrower operand select poison.
+      for (int &M : NewMask)
+        if ((M >= V1VF && M < VF) || M >= VF + V2VF)
+          M = PoisonMaskElem;
+      Mask = NewMask;
     }
-    if (V2 && !isUndefVector</*IsPoisonOnly=*/true>(V2, V2UseMask).all()) {
+    if (V2 && !isUndefVector</*IsPoisonOnly=*/true>(
+                   V2, buildUseMask(VF, Mask, UseMask::SecondArg))
+                   .all()) {
       // Peek through shuffles.
       Value *Op1 = V1;
       Value *Op2 = V2;
       SmallVector<int> CombinedMask1(Mask.size(), PoisonMaskElem);
       SmallVector<int> CombinedMask2(Mask.size(), PoisonMaskElem);
       for (int I = 0, E = Mask.size(); I < E; ++I) {
-        int M = Mask[I];
-        if (M == PoisonMaskElem)
-          continue;
-        if (M < VF) {
-          if (M < V1VF)
-            CombinedMask1[I] = M;
-        } else if (M - VF < V2VF) {
-          CombinedMask2[I] = M - VF;
-        }
+        if (Mask[I] < VF)
+          CombinedMask1[I] = Mask[I];
+        else
+          CombinedMask2[I] = Mask[I] - VF;
       }
       Value *PrevOp1;
       Value *PrevOp2;
       do {
         PrevOp1 = Op1;
         PrevOp2 = Op2;
-        (void)peekThroughShuffles(Op1, CombinedMask1, /*SinglePermute=*/false);
-        (void)peekThroughShuffles(Op2, CombinedMask2, /*SinglePermute=*/false);
+        (void)peekThroughShuffles(Op1, CombinedMask1, /*SinglePermute=*/false,
+                                  CanUse);
+        (void)peekThroughShuffles(Op2, CombinedMask2, /*SinglePermute=*/false,
+                                  CanUse);
         // Check if we have 2 resizing shuffles - need to peek through operands
         // again.
         if (auto *SV1 = dyn_cast<ShuffleVectorInst>(Op1))
@@ -345,6 +358,7 @@ protected:
             if (SV1->getOperand(0)->getType() ==
                     SV2->getOperand(0)->getType() &&
                 SV1->getOperand(0)->getType() != SV1->getType() &&
+                CanUse(SV1->getOperand(0)) && CanUse(SV2->getOperand(0)) &&
                 isUndefVector</*IsPoisonOnly=*/true>(SV1->getOperand(1),
                                                      UseMask1)
                     .all() &&
@@ -397,12 +411,13 @@ protected:
     if (isa<PoisonValue>(V1))
       return Builder.createPoison(
           cast<VectorType>(V1->getType())->getElementType(), Mask.size());
-    // Indices into the omitted padding or second operand select poison.
+    // Indices into the dropped wider second operand select poison.
     if (V1VF < VF)
       for (int &M : NewMask)
         if (M >= V1VF)
           M = PoisonMaskElem;
-    bool IsIdentity = peekThroughShuffles(V1, NewMask, /*SinglePermute=*/true);
+    bool IsIdentity =
+        peekThroughShuffles(V1, NewMask, /*SinglePermute=*/true, CanUse);
     assert(V1 && "Expected non-null value after looking through shuffles.");
 
     if (!IsIdentity)

@@ -13,6 +13,8 @@
 #include "llvm/ADT/Sequence.h"
 #include "llvm/ADT/SmallPtrSet.h"
 #include "llvm/SandboxIR/Instruction.h"
+#include "llvm/Support/Compiler.h"
+#include "llvm/Support/Debug.h"
 #include "llvm/Transforms/Vectorize/SandboxVectorizer/Debug.h"
 #include "llvm/Transforms/Vectorize/SandboxVectorizer/InstrMaps.h"
 
@@ -61,7 +63,7 @@ getMatchingBundle(ArrayRef<Value *> Bndl, const InstrMaps &IMaps, Value *Seed,
 }
 
 SmallVector<BundleTy>
-VecUtils::getNextUserBundles(ArrayRef<Value *> Bndl, const InstrMaps &IMaps,
+VecUtils::getNextUserBundles(BndlRef<Value *> Bndl, const InstrMaps &IMaps,
                              SmallPtrSet<Instruction *, 4> &Claimed) {
   SmallVector<BundleTy> Bundles;
   if (Bndl.empty())
@@ -204,6 +206,13 @@ template LLVM_EXPORT_TEMPLATE void
 template LLVM_EXPORT_TEMPLATE void
     VecUtils::DeadInstructionMorgue::collectPotentiallyDeadInstrs<Instruction>(
         BndlRef<Instruction *>);
+
+#ifndef NDEBUG
+LLVM_DUMP_METHOD void VecUtils::DeadInstructionMorgue::debug() const {
+  print(dbgs());
+  dbgs() << '\n';
+}
+#endif
 
 void VecUtils::DeadInstructionMorgue::tryEraseDeadInstrs() {
   DenseMap<BasicBlock *, SmallVector<Instruction *>> SortedDeadInstrCandidates;

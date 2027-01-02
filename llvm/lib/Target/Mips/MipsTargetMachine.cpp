@@ -66,6 +66,9 @@ extern "C" LLVM_ABI LLVM_EXTERNAL_VISIBILITY void LLVMInitializeMipsTarget() {
   initializeMipsPostLegalizerCombinerLegacyPass(*PR);
   initializeMipsMulMulBugFixLegacyPass(*PR);
   initializeMipsDAGToDAGISelLegacyPass(*PR);
+  initializeMipsConstantIslandLegacyPass(*PR);
+  initializeMipsExpandPseudoLegacyPass(*PR);
+  initializeMipsOptimizePICCallLegacyPass(*PR);
 }
 
 static std::unique_ptr<TargetLoweringObjectFile>
@@ -75,8 +78,9 @@ createTLOF(const Triple &TT, bool UseSmallSection) {
   return std::make_unique<MipsTargetObjectFile>(UseSmallSection);
 }
 
-static Reloc::Model getEffectiveRelocModel(std::optional<Reloc::Model> RM) {
-  return RM.value_or(Reloc::Static);
+static Reloc::Model getEffectiveRelocModel(const Triple &TT,
+                                           std::optional<Reloc::Model> RM) {
+  return RM ? *RM : TT.getDefaultRelocModel();
 }
 
 // On function prologue, the stack is created by decrementing
@@ -92,7 +96,7 @@ MipsTargetMachine::MipsTargetMachine(const Target &T, const Triple &TT,
                                      CodeGenOptLevel OL, bool JIT,
                                      bool isLittle)
     : CodeGenTargetMachineImpl(T, TT, CPU, FS, Options,
-                               getEffectiveRelocModel(RM),
+                               getEffectiveRelocModel(TT, RM),
                                getEffectiveCodeModel(CM, CodeModel::Small), OL),
       CLOpts(cl::LibraryOptionsContext::get<MipsOptions>(
           Options.MCOptions.LibraryOptions)),

@@ -956,6 +956,8 @@ std::optional<APInt> llvm::ConstantFoldCastOp(unsigned Opcode, LLT DstTy,
   case TargetOpcode::G_ANYEXT:
     // TODO: DAG considers target preference when constant folding any_extend.
     return Val->zext(DstSize);
+  case TargetOpcode::G_PTRTOINT:
+    return Val->zextOrTrunc(DstSize);
   default:
     break;
   }
@@ -1539,7 +1541,7 @@ bool llvm::isBuildVectorConstantSplat(const Register Reg,
                                       const MachineRegisterInfo &MRI,
                                       int64_t SplatValue, bool AllowUndef) {
   if (auto SplatValAndReg = getAnyConstantSplat(Reg, MRI, AllowUndef))
-    return SplatValAndReg->Value.getSExtValue() == SplatValue;
+    return SplatValAndReg->Value.trySExtValue() == SplatValue;
 
   return false;
 }

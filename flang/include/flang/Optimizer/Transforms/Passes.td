@@ -692,7 +692,7 @@ def FunctionAttr : OptTransformPass<"function-attr", "mlir::func::FuncOp"> {
        Option<"tuneCPU", "tune-cpu", "std::string", /*default=*/"",
               "Set the tune-cpu attribute on functions in the module.">,
        Option<"setNoCapture", "set-nocapture", "bool", /*default=*/"false",
-              "Set LLVM nocapture attribute on function arguments, "
+              "Set LLVM captures attribute on function arguments, "
               "if possible">,
        Option<"setNoAlias", "set-noalias", "bool", /*default=*/"false",
               "Set LLVM noalias attribute on function arguments, "
@@ -700,6 +700,14 @@ def FunctionAttr : OptTransformPass<"function-attr", "mlir::func::FuncOp"> {
        Option<"setReadOnly", "set-readonly", "bool", /*default=*/"false",
               "Set LLVM readonly attribute on INTENT(IN) by-reference "
               "function arguments, if possible">,
+       Option<"uwtableKind", "uwtable-kind", "mlir::LLVM::uwtable::UWTableKind",
+              /*default=*/"mlir::LLVM::uwtable::UWTableKind::None",
+              "Set the uwtable attribute on function definitions",
+              [{::llvm::cl::values(
+            clEnumValN(mlir::LLVM::uwtable::UWTableKind::None, "None", ""),
+            clEnumValN(mlir::LLVM::uwtable::UWTableKind::Sync, "Sync", ""),
+            clEnumValN(mlir::LLVM::uwtable::UWTableKind::Async, "Async", "")
+          )}]>,
   ];
   let dependentDialects = ["mlir::LLVM::LLVMDialect"];
 }
@@ -740,8 +748,9 @@ def CUFAllocationConversion : OptTransformPass<"cuf-allocation-convert", "mlir::
     Option<"descriptorFreeFunction", "descriptor-free-function",
            "std::string", /*default=*/"",
            "Name of the function to call to free CUDA Fortran descriptors. "
-           "Must have the same signature as CUFFreeDescriptor. "
-           "Defaults to CUFFreeDescriptor.">
+           "Must have the same signature as CUFFreeDescriptor and, like it, "
+           "keep a descriptor freed during a stream capture until the "
+           "captured graphs are destroyed. Defaults to CUFFreeDescriptor.">
   ];
 }
 
@@ -993,6 +1002,20 @@ def OptimizeArrayRepacking
     then this pass erases such operations. The corresponding
     fir.unpack_array operations are also removed.
   }];
+}
+
+def SimplifyContiguousArrayCoor
+    : OptTransformPass<"simplify-contiguous-array-coor", "mlir::func::FuncOp"> {
+  let summary = "Simplifies element addressing of contiguous arrays in boxes";
+  let description = [{
+    Rewrites fir.array_coor operations on boxes that describe contiguous
+    arrays into fir.array_coor operations on the base addresses of
+    the arrays, with shapes made of the extents from the boxes.
+    The address computation then uses the extents instead of the byte
+    strides from the boxes, so the stride of the innermost dimension
+    is the element size, which is usually a compile time constant.
+  }];
+  let dependentDialects = ["fir::FIROpsDialect", "mlir::arith::ArithDialect"];
 }
 
 def MIFOpConversion : OptTransformPass<"mif-convert", "mlir::ModuleOp"> {

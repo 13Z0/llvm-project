@@ -64,6 +64,7 @@
 #include "NondeterministicPointerIterationOrderCheck.h"
 #include "NotNullTerminatedResultCheck.h"
 #include "OptionalValueConversionCheck.h"
+#include "OverloadedAddressOfOperatorCheck.h"
 #include "ParentVirtualCallCheck.h"
 #include "PointerArithmeticOnPolymorphicObjectCheck.h"
 #include "PosixReturnCheck.h"
@@ -102,6 +103,7 @@
 #include "ThrowKeywordMissingCheck.h"
 #include "ThrowingStaticInitializationCheck.h"
 #include "TooSmallLoopVariableCheck.h"
+#include "UncheckedExpectedAccessCheck.h"
 #include "UncheckedOptionalAccessCheck.h"
 #include "UncheckedStringToNumberConversionCheck.h"
 #include "UndefinedMemoryManipulationCheck.h"
@@ -233,6 +235,8 @@ public:
         "bugprone-nondeterministic-pointer-iteration-order");
     CheckFactories.registerCheck<OptionalValueConversionCheck>(
         "bugprone-optional-value-conversion");
+    CheckFactories.registerCheck<OverloadedAddressOfOperatorCheck>(
+        "bugprone-overloaded-address-of-operator");
     CheckFactories.registerCheck<PointerArithmeticOnPolymorphicObjectCheck>(
         "bugprone-pointer-arithmetic-on-polymorphic-object");
     CheckFactories.registerCheck<RedundantBranchConditionCheck>(
@@ -307,6 +311,8 @@ public:
         "bugprone-throwing-static-initialization");
     CheckFactories.registerCheck<TooSmallLoopVariableCheck>(
         "bugprone-too-small-loop-variable");
+    CheckFactories.registerCheck<UncheckedExpectedAccessCheck>(
+        "bugprone-unchecked-expected-access");
     CheckFactories.registerCheck<UncheckedOptionalAccessCheck>(
         "bugprone-unchecked-optional-access");
     CheckFactories.registerCheck<UncheckedStringToNumberConversionCheck>(

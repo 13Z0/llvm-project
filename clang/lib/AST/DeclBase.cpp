@@ -37,6 +37,7 @@
 #include "clang/Basic/TargetInfo.h"
 #include "llvm/ADT/PointerIntPair.h"
 #include "llvm/ADT/StringRef.h"
+#include "llvm/Support/Compiler.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/MathExtras.h"
 #include "llvm/Support/VersionTuple.h"
@@ -49,6 +50,24 @@
 #include <utility>
 
 using namespace clang;
+
+LLVM_DUMP_METHOD void StoredDeclsList::dump() const {
+  Decls D = Data.getPointer();
+  if (!D) {
+    llvm::errs() << "<null>\n";
+    return;
+  }
+
+  while (true) {
+    if (auto *Node = dyn_cast<DeclListNode *>(D)) {
+      llvm::errs() << '[' << Node->D << "] -> ";
+      D = Node->Rest;
+    } else {
+      llvm::errs() << '[' << cast<NamedDecl *>(D) << "]\n";
+      return;
+    }
+  }
+}
 
 //===----------------------------------------------------------------------===//
 //  Statistics
@@ -1812,7 +1831,8 @@ void DeclContext::removeDecl(Decl *D) {
             Map->erase(Pos);
         }
       }
-    } while (DC->isTransparentContext() && (DC = DC->getParent()));
+    } while ((DC->isTransparentContext() || DC->isInlineNamespace()) &&
+             (DC = DC->getParent()));
   }
 }
 
@@ -2303,8 +2323,10 @@ DependentDiagnostic *DependentDiagnostic::Create(ASTContext &C,
   // Allocate the copy of the PartialDiagnostic via the ASTContext's
   // BumpPtrAllocator, rather than the ASTContext itself.
   DiagnosticStorage *DiagStorage = nullptr;
-  if (PDiag.hasStorage())
+  if (PDiag.hasStorage()) {
     DiagStorage = new (C) DiagnosticStorage;
+    C.addDestruction(DiagStorage);
+  }
 
   auto *DD = new (C) DependentDiagnostic(PDiag, DiagStorage);
 
